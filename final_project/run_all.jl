@@ -1,82 +1,189 @@
-# run_all.jl: every figure and table of the write-up, from scratch, into output/. About a minute, most of it
-# compilation on the first run.
-#
-#     julia --project=. run_all.jl
-#
-# Writes output/figures/wealth.pdf, output/tables/equilibrium.tex, output/tables/numbers.tex, output/log.txt.
-# Every seed of the project is set here.
-
 using Pkg: Pkg
-Pkg.activate(@__DIR__)                          # the environment of this repository: Project and Manifest
-Pkg.instantiate()                               # installs what is missing, the exact versions of the Manifest
+Pkg.activate(@__DIR__)
+Pkg.instantiate()
 
 ENV["GKSwstype"] = "100"                        # Plots writes files without opening a window
-using LinearAlgebra
-using Printf
-using Random
-using SparseArrays
-using Statistics
-using Plots
 
-include("src/model.jl")
-include("src/household.jl")
-include("src/aggregation.jl")
-include("src/simulation.jl")
-include("src/equilibrium.jl")
-include("src/figures.jl")
+# Including all files
+const SRC = joinpath(@__DIR__, "src")
+include("src/a-setup.jl")
+include("src/b-household.jl")
+include("src/c-aggregation.jl")
+include("src/d-model.jl")
+include("src/e-calibration.jl")
+include("src/f-equilibrium.jl")
+include("src/g-welfare.jl")
+include("src/h-tax_analysis.jl")
+include("src/i-figures.jl")
+include("test/targets.jl")
 
+# Specifying output paths
 const OUT = joinpath(@__DIR__, "output")
-const SEEDS = 0:4            # the seeds of the Monte Carlo check: five runs, the standard error across them
-const N_SIM, T_SIM = 10_000, 500   # households and periods per simulation
+const figpath = joinpath(OUT, "figures")
+const tabpath = joinpath(OUT, "tables")
+mkpath(figpath), mkpath(tabpath)
 
 function main()
-    t_start = time()
-    par, mpar = EconomicParameters(), NumericalParameters()
     report = String[]
+    ## Parameters and calibration
+    t_start = time()
+    mpar = NumericalParameters()
+    tgts = Targets()
+    par = calibrate(EconomicParameters(), mpar)
 
-    # 1. The Aiyagari equilibrium: bisection on r between 0 and the complete markets rate 1/β - 1
-    eco = aiyagari_economy(par, mpar)
-    r_cm = 1 / par.β - 1
-    r_star, agg, steps = stationary_equilibrium(eco, par, mpar, 0.0, r_cm - 1e-4)
-    K_star = agg.A
+    latex_macros(par, mpar, tgts)                   # saving parameters as latex macros for writeup
+
+    ## EXTERNALITY: equilibria with and without damages / subsistence
+    time_eq_ = time()
+    nd0 = eq(with(par; d0=0.0, ω=0.0), mpar)                         # no subsistence, no damages
+    time_eq = time() - time_eq_
+    d0_ = eq(with(par; d0=0.0), mpar; D0=nd0.D, warm=ws(nd0))        # no subsistence, with damages
+    nd1 = eq(with(par; ω=0.0), mpar)                                 # subsistence, no damages
+    d1_ = eq(par, mpar; D0=nd1.D, warm=ws(nd1))                      # subsistence, with damages
     push!(
-        report, @sprintf("Aiyagari: r* = %.3f percent after %d steps, K* = %.3f", 100 * r_star, steps, K_star)
+        report,
+        @sprintf(
+            "Time to calibrate = %1f, Calibration results: d0 = %.4f, ω = %.3e; energy share %.4f (target %.3f), Ω(P*) = %.4f (target %.3f)",
+            time()-t_start,
+            par.d0,
+            par.ω,
+            share(d1_),
+            par.cal_d0,
+            d1_.Ω,
+            1 - par.cal_ω
+        )
     )
 
-    # 2. The Monte Carlo check at r*: the simulated mean against Young's, with its standard error across seeds
-    A_sim, se_sim, _ = mean_assets_by_simulation(agg.G, eco.gri, N_SIM, T_SIM, SEEDS)
-    n_seeds = length(SEEDS)
-    push!(report, @sprintf("simulation at r*: mean %.3f, s.e. over %d seeds %.3f", A_sim, n_seeds, se_sim))
+    ## Welfare loss due to damages, with and without subsistence level
+    plot_damage_cev(
+        [(d0_, nd0), (d1_, nd1)],
+        ["Welfare cost of damages, no subsistence", "Cost of damages, with subsistence"],
+        d1_.gri;
+        saveoutput=true,
+        tag="damage_cev",
+    )
 
-    # 3. The figure and the tables of the write-up
-    wealth_figure(agg.lam, eco.gri, joinpath(OUT, "figures", "wealth.pdf"))
-    K_cm = eco.demand(r_cm)
-    rows = [
-        ("Interest rate \$r^*\$ (percent)", 100 * r_star, "%.2f"),
-        ("Capital \$K^*\$", K_star, "%.2f"),
-        ("Capital to output \$K^* / Y^*\$", K_star / output(K_star, par, eco.gri), "%.2f"),
-        ("Wage \$w^*\$", eco.wage(r_star), "%.3f"),
-        ("Share of households at the borrowing limit", sum(agg.lam[1, :]), "%.3f"),
-        ("Capital under complete markets", K_cm, "%.2f"),
-        ("Simulated mean assets at \$r^*\$ (\$N = 10{,}000\$, \$5\$ seeds)", A_sim, "%.3f"),
-        ("Standard error across seeds", se_sim, "%.3f"),
+    ## Effect of damages on aggregates, with and without subsistence level
+    tab_compare(
+        [nd0, d0_, nd1, d1_],
+        ["dam=sub=0", "dam=1, sub=0", "dam=0, sub=1", "dam=sub=1"];
+        saveoutput=true,
+        tag="comp_sub01_dam01",
+    )
+
+    ## OPTIMAL TAX: equilibria along the tax grid
+    time_tanalysis_ = time()
+    res_taxes, tax_grid, τstar, Wstar, eqstar, time_maxtax = tax_analysis(2, 21, mpar; d0=par.d0, ω=par.ω) # solve eq along tax schedule 0 to 1 with 21 points
+    time_tanalysis = time() - time_tanalysis_
+
+    push!(report, @sprintf("Optimal tax: τ* = %.3f; Tax analysis in %.1f s", τstar, time_tanalysis))
+    for (name, res) in [
+        ("no dam., no sub.", nd0),
+        ("dam., no sub.", d0_),
+        ("no dam., sub.", nd1),
+        ("dam., sub.", d1_),
+        ("τ*", eqstar),
     ]
-    equilibrium_table(rows, joinpath(OUT, "tables", "equilibrium.tex"))
-    numbers_file(
-        [
-            ("rstar", 100 * r_star, "%.2f"),
-            ("Kstar", K_star, "%.2f"),
-            ("Kcm", K_cm, "%.2f"),
-            ("Kgain", 100 * (K_star / K_cm - 1), "%.0f"),
-            ("bisectionsteps", steps, "%d"),
-        ],
-        joinpath(OUT, "tables", "numbers.tex"),
+        push!(
+            report,
+            @sprintf(
+                "%-18s r = %.3f%%, K = %.3f, D = %.4f, P = %.3f, Ω = %.4f, outer it = %d",
+                name,
+                100 * res.r,
+                res.K,
+                res.D,
+                res.P,
+                res.Ω,
+                res.it
+            )
+        )
+    end
+    ## Aggregates along the tax grid
+    plot_tax_agg(tax_grid, res_taxes, τstar, Wstar; relative=true, saveoutput=true, tag="tagg_opti_rel")
+
+    ## Distribution and welfare change at the optimal tax
+    plot_tax_distr(
+        res_taxes[1].par.τ,
+        τstar,
+        res_taxes[1].λ,
+        eqstar.λ,
+        res_taxes[1].v,
+        eqstar.v,
+        "no tax",
+        "τ*",
+        res_taxes[1].par,
+        res_taxes[1].gri,
+        (0, 40);
+        saveoutput=true,
+        tag="tdistr_0tax_vs_opti",
     )
 
-    push!(report, @sprintf("run_all.jl finished in %.1f s, Julia %s", time() - t_start, VERSION))
+    ## TAX DECOMPOSITION
+    tax_decomp = tax_decomposition(τstar, mpar; d0=par.d0, ω=par.ω)
+    push!(
+        report,
+        "Decomposition (CEV %): " *
+        join([@sprintf("%s %.2f", s, a) for (s, a) in zip(tax_decomp.steps, tax_decomp.agg)], ", "),
+    )
+    ##
+    plot_tax_decomp(tax_decomp; saveoutput=true, tag="tax_decomp")
+    ## REBATE COMPARISON: proportional rebate at the lump-sum optimal tax
+    eqP = eq(with(eqstar.par; rebate=:proportional), mpar; D0=eqstar.D, warm=ws(eqstar))
+
+    ##
+    _, p2 = plot_tax_distr(
+        τstar,
+        τstar,
+        eqstar.λ,
+        eqP.λ,
+        eqstar.v,
+        eqP.v,
+        "lumpsum",
+        "proportional",
+        eqstar.par,
+        eqstar.gri,
+        (0, 40);
+        legend2=:topright,
+    )
+    savefig(p2, outfile(figpath, "tdistr_LS_vs_Lprop", "pdf"))
+
+    ## Optimal tax with proportional rebate
+    τ_P, W_P, _ = tax_max(eqP.par, mpar; D0=eqP.D, warm=ws(eqP))
+
+    push!(report, @sprintf("Proportional rebate: τ*_P = %.3f", τ_P))
+
+    ## numbers.tex
+    vars = [
+        ("r", :r), ("w", :w), ("K", :K), ("Y", :Y), ("C", :C), ("D", :D), ("P", :P), ("Omega", :Ω), ("W", :W)
+    ]
+    cases = [
+        ("nn", nd0),
+        ("yn", d0_),
+        ("ny", nd1),
+        ("yy", d1_),    # damages (y/n), subsistence (y/n)
+        ("tau", eqstar),
+    ]                                       # optimal tax, lump-sum rebate
+    raw = [(v * c, getproperty(res, s), "%.8g") for (c, res) in cases for (v, s) in vars]
+
+    numbers_file(
+        vcat(
+            raw,
+            [
+                ("taustar", τstar, "%.8g"),
+                ("taustarP", τ_P, "%.8g"),
+                ("teq", time_eq, "%.1f"),
+                ("tmaxtax", time_maxtax, "%.1f"),
+                ("tanalysis", time_tanalysis, "%.1f"),
+            ],
+        ),
+        joinpath(tabpath, "numbers.tex");
+        append=true,
+    )
+
+    ## Log
+    push!(report, @sprintf("finished in %.1f s, Julia %s", time() - t_start, VERSION))
     write(joinpath(OUT, "log.txt"), join(report, "\n") * "\n")
-    println(join(report, "\n"))
-    return nothing
+    return println(join(report, "\n"))
 end
 
 main()

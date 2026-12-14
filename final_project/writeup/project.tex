@@ -1,5 +1,3 @@
-% The write-up: five to eight pages, four parts. Compile from this folder with pdflatex after `julia --project=. run_all.jl`
-% has written output/. Every figure and every number comes from output/, nothing is retyped.
 \documentclass[11pt,a4paper]{article}
 
 \usepackage[T1]{fontenc}
@@ -9,57 +7,296 @@
 \usepackage{booktabs}
 \usepackage{graphicx}
 \usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black]{hyperref}
+\usepackage[flushleft]{threeparttable}  % für threeparttaable
+\usepackage[authoryear,round]{natbib}
+\usepackage[colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black]{hyperref}
+\bibliographystyle{aer}
 
-%\input{../output/tables/numbers.tex}   % the macros \rstar, \Kstar, \Kcm, \Kgain, \bisectionsteps, written by run_all.jl
+%%%%%%%%%%%%%%%%%%
+% Numbers
+\newcommand{\figpath}{../output/figures}
+\newcommand{\tabpath}{../output/tables}
 
-\title{Project title: what the project does, in one line}
-\author{Your name}
+
+\input{\tabpath/numbers.tex}
+\newcommand{\oneminustheta}{\fpeval{round((1-\partheta)*100, 2)}}
+\newcommand{\pctchg}[2]{\fpeval{round(100*(#1/#2-1), 2)}}
+\newcommand{\pct}[1]{\fpeval{round(100*#1, 2)}}
+\newcommand{\mins}[1]{\fpeval{round(#1 / 60, 1)}}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\title{Environmental Damages in an Aiyagari Economy}
+\author{Julia Neidhart}
 \date{Computational Macro, University of Mannheim, HWS 2026}
 
 \begin{document}
 \maketitle
 
-\section{The model}
 
-The problem, the state, the Bellman equation, the parameters and where they come from. The template solves the
-Aiyagari (1994) economy of session 6: households with CRRA utility ($\gamma = 2$, $\beta = 0.96$) face
-idiosyncratic income risk on a Rouwenhorst chain with seven states ($\rho = 0.9$, $\sigma_\varepsilon = 0.2$) and
-a borrowing limit $a \geq 0$; a firm with $Y = K^\alpha L^{1 - \alpha}$ ($\alpha = 0.36$, $\delta = 0.08$) rents
-their savings as capital.
+%%%%%%%%%%%%%%%%%%%% Text %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Model}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\subsection{Setup}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+The project incorporates CO$_2$ emissions into an Aiyagari-style model. Emissions result from the consumption of a ``dirty'' good, which could e.g. be energy. Emissions accumulate into a pollution stock that decays over time. Total pollution has a global externality, i.e. individual consumption of the dirty good affects the whole economy. Specifically, pollution damages aggregate output.
+
+\paragraph{Households.} A continuum of households has preferences over a clean good $c$ and a dirty good $d$, with Stone--Geary preferences and a subsistence level $d_0$ of the dirty good, i.e.
 \begin{equation}
-    v(a, z) = \max_{a' \geq 0} \; u\bigl(w z + (1 + r) a - a'\bigr) + \beta \, \mathbb{E}\bigl[v(a', z') \mid z\bigr].
+  \max_{\{c_t, d_t, a'\}} \; \mathbb{E}_0 \sum_{t=0}^{\infty} \beta^t \, u(c_t, d_t), \qquad
+  \text{with }  u(c, d) = \frac{\left[ c^{\theta} (d - d_0)^{1-\theta} \right]^{1-\gamma}}{1-\gamma}.
 \end{equation}
 
-\section{The method}
+The clean good is the numeraire, and $p_D$ is the relative price of the dirty good. Households earn efficiency wages, return on assets and are subject to a borrowing constraint ($ a' \geq 0$). The budget constraint is $c + p_D d + a' = z w + R a$ where $R = 1 + r$, and minimum income must cover subsistence consumption ($wz_1>p_D d_0$). Idiosyncratic labour efficiency $z$ follows an AR(1) process $\ln z' = \rho \ln z + \sigma_\varepsilon \varepsilon'$, $\varepsilon'\sim N(0,1)$.
 
-Which of the methods of the course you use and why this one, grids, tolerances, and the accuracy check you ran.
-The template uses the endogenous grid method on $200$ quadratically spaced asset grid points, Young's method
-for the stationary distribution, and bisection on the interest rate; the inner tolerances ($10^{-8}$ on the
-policy, $10^{-12}$ on the distribution) sit below the outer one ($10^{-6}$ on $r$). The accuracy check is the
-Monte Carlo simulation of Table~\ref{tab:equilibrium}: its mean lies within two standard errors of Young's.
+With $\lambda_{im}$ the mass of households at $(a_i, z_m)$, aggregate demand for the clean and the dirty good is $  C = \sum_{i,m} \lambda_{im} \, c(a_i, z_m) = \theta \sum_{i,m} \lambda_{im} \, \tilde{x}(a_i, z_m)$ and $D = \sum_{i,m} \lambda_{im} d(a_i, z_m)$.
 
-\section{Results}
+\paragraph{Emissions and pollution.}
+Total emissions are aggregate dirty consumption $D$. The share $1-\psi$ of D decays immediately, while $\psi$ enters the pollution stock. The pollution stock decays at rate $\phi$ so that is law of motion is $P = (1 - \phi) P_{t-1} + \psi D$.
+The pollution stock lowers total factor productivity via the exponential damage function $\Omega(P)=\exp(-\omega P)$ on output $Y$, i.e. pollution decreases the income level.
 
-The figures and tables from \texttt{output/}, and what they say. The equilibrium interest rate is
-$r^* = \rstar$~percent after \bisectionsteps{} bisection steps, the capital stock $K^* = \Kstar$ against
-$\Kcm$ under complete markets: precautionary saving raises capital by \Kgain~percent.
+\paragraph{Production}
+The clean good is produced by a representative firm with a Cobb-Douglas production technology. Renting capital at the rental rate $r + \delta$, hiring effective labour at the wage $w$, and taking the pollution stock as given, the firm maximises profits
+\begin{equation}
+  \max_{K,\, L} \; \Omega(P) \, K^{\alpha} L^{1-\alpha} - (r + \delta) K - w L \,\xrightarrow{FOC} \,
+  r = \alpha \, \Omega(P) \left( \frac{K}{L} \right)^{\alpha - 1} - \delta, \,
+  w = (1 - \alpha) \, \Omega(P) \left( \frac{K}{L} \right)^{\alpha}
+\end{equation}
+Inverting the first condition yields capital demand for a given interest rate $
+  K^d(r) = L \left( \frac{r + \delta}{\alpha \, \Omega(P)} \right)^{\frac{1}{\alpha - 1}} $,
+which is decreasing in $r$. With constant returns to scale, factor payments exhaust output, $(r + \delta) K + w L = Y$, and the firm makes zero profits, so no profits have to be distributed to households.
 
-\begin{table}[h]
-    \centering
-    \caption{The stationary equilibrium of the baseline economy}
-    \label{tab:equilibrium}
-    \input{../output/tables/equilibrium.tex}
+The dirty good is supplied at a constant price $p_D$ in units of the final good (e.g. imported, or produced one-for-one from the final good at cost $p_D$). Supply is perfectly elastic and earns no profits.
+
+\paragraph{Government.}
+The government levies a per-unit tax $\tau$ on the dirty good, so that households pay $p_D + \tau$,
+and returns the revenue as transfers $T(z)$ with $\sum_{i,m} \lambda_{im} T(z_m) = \tau D$.
+With a lump-sum rebate, $T(z) = \tau D$ for every household; with a rebate proportional to labour income, $T(z) = \tau D \, z / L$.
+Only households are affected by the tax, and only through their budget constraint, which in case of a non-zero tax reads as $c + (p_D + \tau) d + a' = z w + R a + T(z)$.
+
+\subsection{Equilibrium}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+Given a tax $\tau$ and a rebate rule $T(\cdot)$, a stationary equilibrium consists of a value function
+$v(a,z)$, policies $c(a,z)$, $d(a,z)$, $a'(a,z)$, prices $r$ and $w$, a pollution stock $P$, and a distribution $\lambda$ over $(a,z)$ such that
+\begin{enumerate}
+	\item the policies solve the household problem given $r$, $w$, $T$ and $p_D + \tau$;
+	\item $r$ and $w$ satisfy the firm's first-order conditions given $P$;
+	\item the government budget balances, $\sum_{i,m} \lambda_{im} T(z_m) = \tau D$;
+	\item the pollution stock is stationary, $P = \psi D / \phi$;
+	\item the capital market clears, $K = \sum_{i,m} \lambda_{im} a_i$, with $L = \sum_{i,m} \lambda_{im} z_m$;
+	\item $\lambda$ is stationary, $\lambda = Q_g^\top \lambda$.
+\end{enumerate}
+The goods market, $Y = C + p_D D + \delta K$, then clears by Walras' law.
+
+\subsection{Solving the household problem}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+In the stationary equilibrium, prices $r$ and $w$ and the pollution stock $P$ are constant. A household with assets $a$ and labour efficiency $z = z_m$ solves
+\begin{equation}
+\begin{gathered}
+  v(a, z_m) = \max_{c,\, d,\, a'\geq 0} \left\{ \frac{\left[ c^{\theta} (d - d_0)^{1-\theta} \right]^{1-\gamma}}{1-\gamma}
+  + \beta \sum_{n} \pi_{mn} \, v(a', z_n) \right\}
+  \text{ s.t. } c + p_D d + a' = w z_m + R a.
+\end{gathered}
+\end{equation}
+The problem is solved in two steps: first the static split of spending between the two goods for a given $a'$, then the intertemporal choice of $a'$.
+
+\paragraph{Step 1: allocation between the clean and the dirty good.}
+Take $a'$ as given, so that total spending $x \equiv c + p_D d = w z + R a - a'$ is fixed. Define dirty consumption above subsistence, $\tilde d \equiv d - d_0$, and spending above the cost of subsistence $\tilde x \equiv x - p_D d_0 = w z + R a - a' - p_D d_0$.
+Since $y \mapsto y^{1-\gamma}/(1-\gamma)$ is strictly increasing, the static problem is equivalent to
+\begin{equation}
+  \max_{c,\, \tilde d} \; \theta \ln c + (1-\theta) \ln \tilde d
+  \quad \text{s.t.} \quad c + p_D \tilde d = \tilde x .
+\end{equation}
+Substituting $c = \tilde x - p_D \tilde d$ and taking the first-order condition with respect to $\tilde d$,
+\begin{equation}
+  -\frac{\theta \, p_D}{\tilde x - p_D \tilde d} + \frac{1-\theta}{\tilde d} = 0
+  \quad \Longleftrightarrow \quad
+  (1-\theta)(\tilde x - p_D \tilde d) = \theta \, p_D \tilde d
+  \quad \Longleftrightarrow \quad
+  p_D \tilde d = (1-\theta) \tilde x .
+\end{equation}
+Hence the household spends constant shares of $\tilde x$ on the two goods:
+$c = \theta \tilde x$ and $d = d_0 + \frac{1-\theta}{p_D} \tilde x$.
+This requires $\tilde x > 0$.
+
+\paragraph{Step 2: intertemporal choice of $a'$.}
+At the optimal split, the composite good is proportional to $\tilde x$,
+\begin{equation}
+  c^{\theta} \tilde d^{\,1-\theta} = (\theta \tilde x)^{\theta} \left( \frac{1-\theta}{p_D} \tilde x \right)^{1-\theta} = h \, \tilde x = H ,
+  \qquad h \equiv \theta^{\theta} \left( \frac{1-\theta}{p_D} \right)^{1-\theta},
+\end{equation}
+so period utility is $u = (h \tilde x)^{1-\gamma}/(1-\gamma)$. The household's state is still only $(a,z)$ and the Bellman equation reduces to a choice of $a'$ alone,
+\begin{equation}
+  v(a, z) = \max_{a' \geq 0} \left\{ \frac{(h \tilde x)^{1-\gamma}}{1-\gamma} + \beta \, \mathbb{E}\left[ v(a', z') \mid z \right] \right\},
+  \qquad \tilde x = w z + R a - a' - p_D d_0 .
+\end{equation}
+Since $\partial \tilde x / \partial a' = -1$, the first-order condition for $a'$ is
+$h^{1-\gamma} \tilde x^{-\gamma} \geq \beta \, \mathbb{E} [ v_a(a', z') \mid z ] $ with equality if $a' > 0$.
+With the policy function $a' = g(a, z)$, the envelope condition is
+\begin{equation}
+  v_a(a, z) = h^{1-\gamma} \tilde x^{-\gamma} \bigl( R - g_a(a, z) \bigr) + \beta \, g_a(a, z) \, \mathbb{E}\left[ v_a(a', z') \mid z \right]
+  = R \, h^{1-\gamma} \tilde x^{-\gamma},
+\end{equation}
+where the terms in $g_a$ cancel by the first-order condition (at the borrowing limit, $g_a = 0$). This gives the Euler equation
+\begin{equation}
+  \tilde x^{-\gamma} \geq \beta R \, \mathbb{E}\left[ \tilde x'^{\,-\gamma} \mid z \right],
+  \qquad \text{with equality if } a' > 0 .
+\end{equation}
+This is the standard CRRA Euler equation, with spending above subsistence $\tilde x$ in place of consumption and labour income $w z - p_D d_0$ in place of $w z$. The household problem can therefore be solved with the endogenous grid method as in the standard Aiyagari model; $c$ and $d$ follow from Step 1.
+
+\subsection{Parameter choices}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\begin{table}[htbp]
+\centering
+\begin{threeparttable}
+\caption{Parameter values}
+\label{tab:parameters}
+\scriptsize
+\begin{tabular}{l p{5.3cm} c p{5.6cm}}
+\toprule
+ & Description & Value & Target / source \\
+\midrule
+\multicolumn{4}{l}{\textit{Preferences}} \\
+$\gamma$ & Risk aversion & \pargamma & Session 6 \\
+$\beta$ & Discount factor (annual) & \parbeta & Session 6 \\
+$\theta$ & Expenditure share of clean good & \partheta & \cite{woehrmueller}, PSID \\
+$d_0$ & Subsistence level of dirty good & \pardzero & Subsistence cost $\approx 4\%$ of output, cf.\ \cite{woehrmueller} \\
+\addlinespace
+\multicolumn{4}{l}{\textit{Labour productivity}} \\
+$\rho$ & Persistence of $\ln z$ & \parrho & Session 6 \\
+$\sigma_\varepsilon$ & Std.\ dev.\ of innovations to $\ln z$ & \parsigeps & Session 6 \\
+\addlinespace
+\multicolumn{4}{l}{\textit{Production}} \\
+$\alpha$ & Capital share & \paralpha & Session 6 \\
+$\delta$ & Depreciation (annual) & \pardelta & Session 6 \\
+$p_D$ & Price of dirty good & \parpD & Normalisation \\
+\addlinespace
+\multicolumn{4}{l}{\textit{Climate sector}} \\
+$\omega$ & Damage parameter & \paromega & Calibrated \\
+$\phi$ & Decay rate of pollution stock & \parphi & \cite{woehrmueller, golosov} \\
+$\psi$ & Share of emissions entering the stock & \parpsi & \cite{golosov} \\
+\addlinespace
+\multicolumn{4}{l}{\textit{Borrowing}} \\
+$\underline{a}$ & Borrowing limit & 0 & Session 6 \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}
+\footnotesize
+\item \textit{Note.} One model period is one year.
+\end{tablenotes}
+\end{threeparttable}
 \end{table}
 
+All parameters refer to a period length of 1 year. Most of the parameter choices mirror those from the lecture. Two sets of parameters need to be added: The first on are the climate parameters $\omega, \phi, \psi$.
+Following \cite{woehrmueller} and the workhorse model by \cite{golosov} it is based on, the decay of the pollution stock $\phi$ is chosen such that it implies a half life of carbon of 300 years, i.e. $\phi = 1-0.5^{1/100}$.
+$\psi$ then captures how much of emissions does not leave immediately to match the claim of the IPCC report from 2007 that half of emissions is removed after 30 years: $\psi = (1-\phi)^{30}$ \citep{golosov}.
+The damage parameter $\omega$ is calibrated using the strategy from \cite{woehrmueller}: it implies an output loss of \fpeval{round(100*\calomega, 1)}\% if the steady state carbon emissions in a no-tax scenario were to double. Its calibrated value is \paromega.
+\par
+The second set of parameters concerns the Stone-Geary preference parameters: $\theta, d_0$. The relative weight on the clean good $\theta=\partheta$ comes from \cite{woehrmueller} who calibrates it using the Panel Study of Income Dynamics 2005-2018. The subsistence level consumption of the dirty good is calibrated such that average spending on $d$ in the no-tax scenario is \caldzero. Its calibrated value is \pardzero.
+
+\paragraph{The calibration}
+For the calibration, the model is solved as described below for a scenario without tax $\tau=0$.
+The damage parameter can then directly inferred from the equilibrium results: In steady state, a doubling of emissions doubles P. For a doubling of pollution $P^*$ to reduce output by \fpeval{round(100*\calomega, 1)}\%, we get \[\frac{\Omega(2P^*)}{\Omega(P^*)} = \frac{\exp(-2\omega P^*)}{\exp(-\omega P^*)} = \exp(-\omega P^*) = 0.975
+\quad \Rightarrow \quad \omega = -\frac{\ln(0.975)}{P^*}\]
+\\
+In contrast to the damage parameter, the subsistence level consumption of the dirty good cannot be expressed directly. Instead, the code backs out the share of dirty consumption in total consumption expenditure using the equilibrium expenditure and distribution:
+\[s^{k} = (1-\theta) + \theta\, p_D\, d_0^{k} \sum_{i,m} \frac{\lambda_{im}}{x_{im}}\]
+It then updates $d_0$ with a Newton step: With the derivative of $s^k$ with respect to $d_0^k$ denoted as $s^k_{d_0}$, the new subsistence level then is $d^{k+1} = d_0^k + (\caldzero - s^k)/s^k_{d_0}$. Thanks to the Newton step, the parameter converges in a few iterations to more than 7 digits of accuracy, which is critical here as resolving the equilibrium is time consuming.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Method}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\paragraph{Equilibrium}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+Solving for the equilibrium involves one inner and two outer loop: The inner loop determines capital supply by households and demand by firms for given prices and emissions. The first outer loop then updates prices until the capital market clears. The second outer loop updates the emissions until the pollution stock is stationary.
+
+The household problem is solved with the endogenous grid method (EGM). We have seen in class that it is both accurate and fast when solving models where agents face idiosyncratic risk. The income risk is discretized to a grid of \Nz\ points. Also the asset grid is discretized -- just as in the lecture, it has \Na\ points and lives between \amax\ and \paramin. The tolerance is tight at \critpol, but this is inexpensive with EGM. It is one of the inner tolerances, so it must be tighter than the tolerances for the outer loops, only the stopping error remains. \\
+Given the optimal savings policy of the household, Young's method iterates the distribution forward to obtain the stationary asset distribution up to a tolerance of \critdist. Together with the savings choice, this gives aggregate supply of capital.
+\par
+Total demand of capital is directly given for a given $r$ via the first-order condition. In equilibrium, the capital market must clear, so demand and supply must be equal. The code uses bisection to update the interest rate until the capital market clears. This is the safe way for root finding with a guaranteed solution. The tolerance is \critr, i.e. less tight than the inner loop.
+\par
+The outer loop fixes an emissions level $D$ to obtain the pollution and hence the damage factor $\Omega$. However, households are free to choose their level of consumption of the dirty good $d$. The outermost loop then compares aggregate consumption of $d$ against the guessed $D$. It updates $D$ with a dampening factor of \damp \ until the guessed and the chosen $D$ agree up to a tolerance of \critD. One equilibrium solve without warm start takes roughly \teq s.
+
+\paragraph{Smoke test}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+The reference is the Aiyagari model from the lecture of Week 6, slide 22, with persistence of the income process of \parrho. It specifies an equilibrium interest rate of $r^* = \tgtsr\%$, a capital stock of $K^* = \tgtsK$, a capital-output ratio of $K/Y = \tgtsKY$, and a share of $\tgtssazero\%$ of households at the borrowing limit. \\
+In the model with two goods, setting utility from consumption of the dirty good and its subsistence level to zero (i.e. $\theta=1, d_0=0$) recovers the reference economy. In addition, setting damages to zero ($\omega=0$) in an economy with positive utility from $d$ recovers the reference interest rate and capital, only the allocation of expenditure to $d$ and $c$ is new.
+
+
+\paragraph{Tax analysis}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+The optimal tax maximizes utilitarian welfare $W(\tau) = \sum_{i,m} \lambda_{im}(\tau) \, v(a_i, z_m; \tau)$. The algorithm solves the equilibrium for a given guess of $\tau$ and then recovers the value function via $v = (I-\beta Q)^{-1} u$. Together with the equilibrium distribution, this gives welfare for a given tax rate. Golden section search finds the tax rate that maximises utilitarian welfare up to a tolerance of \crittau. The method is reliable in finding the maximum and does not require any derivatives. Finding the optimal tax rate takes around \mins{\tmaxtax} minutes. Together with solving the equilibrium along a tax grid, the whole tax analysis takes roughly \mins{\tanal-Style Modeysis} minutes.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Results}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\paragraph{The externality.}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+Table \ref{tab: externality} compares the economy with and without emissions damaging output, both for a case without and with a subsistence level of consumption of the dirty good.
+The two left columns in table \ref{tab: externality} show the case without subsistence. Switching on the damaging effect of the pollution stock from the first to the second column shows -- as expected -- a decrease in output $Y$. Since less resources are available, that automatically translates in lower savings and less consumption of the clean good $C$. Firms also demand less capital due to the lower marginal productivity of capital, so the equilibrium capital stock $K$ decreases. As capital demand and supply fall by the same factor, the interest rate stays constant. The wage rate $w$ falls, as the marginal productivity of labour decreases both due to the damages and due to less capital availability. Lower labor income implies lower total spending, which -- as fixed shares of both kinds of goods are consumed -- lowers consumption of the dirty good and thus the pollution stock. All changes result from the proportional down scaling of the economy due to lower TFP induced by the damages.  \\
+
+\input{\tabpath/comp_sub01_dam01.tex}\label{tab: externality} \\
+{\tiny dam = damage, sub = subsistence} \\
+
+Adding positive subsistence consumption affects the baseline case without damages: Capital is higher as households save more out of precaution, which decreases the interest rate. With higher capital, more is produced and labour is more productive, so $Y$ and $w$ are higher in the third than the first column. However, households have to decrease their consumption of the clean good as first subsistence consumption is covered and only what is left of income is split in fixed shares across clean and dirty consumption. Higher consumption of the dirty good increases the pollution stock by a factor of roughly 2.
+\\
+In the economy with subsistence, a positive damage $\omega$ hits the economy harder as subsistence consumption induces a high pollution stock, which scales up the damages. Output falls below the level with damages but without subsistence (column 2). Capital falls as well but stays high due to the precautionary motive, i.e. subsistence dampens the fall here. That also makes the interest rate fall -- firms react the same as without the subsistence level, but households save more, and the abundance of capital drives down its price. Clean consumption has to fall more than dirty consumption as it is not subject to a subsistence level.
+
+
 \begin{figure}[h]
-    \centering
-    \includegraphics[width=\textwidth]{../output/figures/wealth.pdf}
-    \caption{The wealth distribution at $r^*$ (left) and its Lorenz curve (right).}
-    \label{fig:wealth}
+\caption{Welfare cost of damages - with and w/o subsistence consumption\label{fig: damage cev}}
+\includegraphics[width=\linewidth]{\figpath/damage_cev.pdf}
 \end{figure}
 
-\section{What next}
+The welfare cost of the damages is not distributed equally across the wealth and income distribution. Figure \ref{fig: damage cev} shows that compared to a scenario without damages ($\omega=0$), welfare is lower for all wealth levels and income groups. The effect decreases with wealth, and for a given wealth, higher incomes are mostly hit harder than low incomes. Comparing the left panel where there is no subsistence level with the rigth panel where there is a subsistence level, we see that the welfare cost of the externality are much higher when consumption of the dirty good has a lower bound. Also, the subsistence level creates larger differences between the income groups. For very low wealth, the relationship even reverses and low income groups are hit the hardest. Overall, this implies that environmental damages reenforce preexisting wealth differences.
 
-What the extension cannot answer yet, and what it would take, in a few sentences.
+\paragraph{The optimal tax.}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+To interalise the externality, the government can levy a tax. Figure \ref{fig: aggs rel} shows how the aggregate economy and climate change along the tax schedule relative to the economy without a tax. The upper left panel shows an increase in the interest rate by 0.1 percentage points for a tax increase from 0\% to 2\%. This small change also leaves capital and output almost unchanged. This is due to the fact that dirty consumption has a small share in total consumption -- roughly \oneminustheta\% -- so the cost of decarbonisation is small. With the optimal tax rate of \fpeval{round(\taustar, 2)} -- i.e. the tax that maximizes utilitarian welfare -- the interest rate is at \pct{\rtau}\%, output at \fpeval{round(\Ytau, 2)} and capital at \fpeval{round(\Ktau, 2)}.
+\\
+The upper right panel of figure \ref{fig: aggs rel} shows that at the optimal tax rate dirty consumption goes down by roughly \fpeval{abs(\pctchg{\Dtau}{\Dyy})}\% while clean consumption increases by \pctchg{\Ctau}{\Cyy}\%. As shown in the bottom left panel, this decreases the pollution stock $P$ by \fpeval{abs(\pctchg{\Ptau}{\Pyy})}\%, which increases the damage factor by \pctchg{\Omegatau}{\Omegayy}\% to \fpeval{round(\Omegatau, 2)}. Together, they describe the tradeoff -- consume less in the dirty good but have less pollution. This is summarised by aggregate welfare in the bottom right panel -- it first increases and then decreases in the tax, as first saved emissions dominate and then the cost for abatement takes over. The tax that maximises utilitarian welfare increases agggregate welfare by \fpeval{abs(\pctchg{\Wtau}{\Wyy})}\%.
+
+\begin{figure}[h!]
+\caption{\label{fig: aggs rel} Relative change in aggregates along tax schedule}
+\includegraphics[width=\linewidth]{\figpath/tagg_opti_rel.pdf}
+\end{figure}
+
+
+\begin{figure}[h!]
+\caption{\label{fig: distr} Effect of optimal tax across wealth distribution}
+\includegraphics[width=\linewidth]{\figpath/tdistr_0tax_vs_opti.pdf}
+\end{figure}
+Welfare does not change equally across the wealth and income distribution. Figure \ref{fig: distr} shows in the left panel that the wealth distribution hardly changes with the tax. The right panel shows that the welfare increase resulting from the tax decreases in wealth. Also, it decreases in income, but the difference gets smaller for higher wealth. Overall, households close to the borrowing constraint with low income benefit the most from the tax. The next paragraph discusses why.
+
+\paragraph{Decomposing the tax.}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+Figure \ref{fig: decomp} decomposes the effect of the tax: First, it considers a scenario where only the price of the dirty good increases -- the tax income is not rebated and the damages from emissions are held constant. This greatly decreases overall welfare as of course it lowers consumption by the households. Next, it adds the lumpsum rebate. This has two effects: the one is the income increase due to the rebate, the other is redistribution through the lumpsum transfer. This already shows a net increase in welfare -- this is solely attributable to the redistribution. Only the last step, damages decrease due to lower consumption of $d$, which further increases the welfare relative to the no-tax scenario. This illustrates that the tax serves a double role here: it reduces the negative effect of emissions on output and also redistributes from income and wealth rich households to the poor. Of course, the second effect is only present as there is no other redistributive instrument here. Optimally, the government could redistribute by wealth and income to combat inequality, and use the emissions tax only to reign in the externality.
+
+\begin{figure}[h!]
+\begin{minipage}[t]{0.49\linewidth}
+    \caption{\label{fig: decomp} Tax decompostion}
+\includegraphics[width=\linewidth]{\figpath/tax_decomp.pdf}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}
+    \caption{\label{fig: rebates} From lumpsum to labour income proportional rebate}
+\includegraphics[width=\linewidth]{\figpath/tdistr_LS_vs_Lprop.pdf}
+\end{minipage}
+\end{figure}
+
+Figure \ref{fig: rebates} also shows that the effect critcally depends on a lumpsum rebate being available. More often, only a rebate proportional to labour income is politically feasible. The graph shows that going from a lumpsum to a rebate proportional to labour income at a constant tax rate implies a welfare decrease for all households except for wealth poor but income rich households. The effect is strongest for households with low income and wealth -- i.e. those who previously benefitted the most from redistribution.´As the redistributive motive disappears, the optimal tax rate with a rebate proportional to labor income is lower -- in fact here, the regressitvity of the tax eats up the benefits from lower damages (almost) entirely and the optimal tax rate is almost \fpeval{round(\taustarP, 2)}.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{What next}
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+The analysis has two major flaws: First, it only looks at a constrained set of policy instruments. The optimal benchmark is a world where the social planner can combat the climate externality and wealth and income inequality with two different instruments, i.e. an emissions tax and a labor income tax. This could be implemented in the existing model with little work.
+
+The second shortcoming is the welfare analysis -- it only compares steady states, but does not take the transition from a zero to a positive tax into account. I suspect that the transition is costly and that the optimal tax would be lower if the model accounted for the transition cost. Computing the transition cost would require solving the model along the transition path, which is a slighlty more involved task. The basic modules of the code could stay the same though.
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% References
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\clearpage
+\bibliography{bibfile}
 
 \end{document}
