@@ -33,9 +33,9 @@ The smoke test can be run separately from the test folder.
 
 ## Checklist before you submit
 
-- [ ] the check on GitHub is green for your last commit
-- [ ] `Manifest.toml` is committed
-- [ ] `writeup/project.pdf` is in the repository, compiled from the current `output/`, no retyped numbers
+- [x] the check on GitHub is green for your last commit
+- [x] `Manifest.toml` is committed
+- [x] `writeup/project.pdf` is in the repository, compiled from the current `output/`, no retyped numbers
 - [x] this README says what, how to run, how long, and what comes out where
 - [x] the note on AI use below is filled in
 
