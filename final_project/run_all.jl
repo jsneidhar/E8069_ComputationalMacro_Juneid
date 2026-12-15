@@ -30,7 +30,12 @@ function main()
     mpar = NumericalParameters()
     tgts = Targets()
     par = calibrate(EconomicParameters(), mpar)
-
+    push!(
+        report,
+        @sprintf(
+            "Time to calibrate = %1f, Calibration results: d0 = %.4f, ω = %.3e", time()-t_start, par.d0, par.ω
+        )
+    )
     latex_macros(par, mpar, tgts)                   # saving parameters as latex macros for writeup
 
     ## EXTERNALITY: equilibria with and without damages / subsistence
@@ -40,19 +45,6 @@ function main()
     d0_ = eq(with(par; d0=0.0), mpar; D0=nd0.D, warm=ws(nd0))        # no subsistence, with damages
     nd1 = eq(with(par; ω=0.0), mpar)                                 # subsistence, no damages
     d1_ = eq(par, mpar; D0=nd1.D, warm=ws(nd1))                      # subsistence, with damages
-    push!(
-        report,
-        @sprintf(
-            "Time to calibrate = %1f, Calibration results: d0 = %.4f, ω = %.3e; energy share %.4f (target %.3f), Ω(P*) = %.4f (target %.3f)",
-            time()-t_start,
-            par.d0,
-            par.ω,
-            share(d1_),
-            par.cal_d0,
-            d1_.Ω,
-            1 - par.cal_ω
-        )
-    )
 
     ## Welfare loss due to damages, with and without subsistence level
     plot_damage_cev(
