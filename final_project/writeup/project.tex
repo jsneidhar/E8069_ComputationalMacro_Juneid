@@ -226,7 +226,7 @@ In the model with two goods, setting utility from consumption of the dirty good 
 
 \paragraph{Tax analysis}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-The optimal tax maximizes utilitarian welfare $W(\tau) = \sum_{i,m} \lambda_{im}(\tau) \, v(a_i, z_m; \tau)$. The algorithm solves the equilibrium for a given guess of $\tau$ and then recovers the value function via $v = (I-\beta Q)^{-1} u$. Together with the equilibrium distribution, this gives welfare for a given tax rate. Golden section search finds the tax rate that maximises utilitarian welfare up to a tolerance of \crittau. The method is reliable in finding the maximum and does not require any derivatives. Finding the optimal tax rate takes around \mins{\tmaxtax} minutes. Together with solving the equilibrium along a tax grid, the whole tax analysis takes roughly \mins{\tanal-Style Modeysis} minutes.
+The optimal tax maximizes utilitarian welfare $W(\tau) = \sum_{i,m} \lambda_{im}(\tau) \, v(a_i, z_m; \tau)$. The algorithm solves the equilibrium for a given guess of $\tau$ and then recovers the value function via $v = (I-\beta Q)^{-1} u$. Together with the equilibrium distribution, this gives welfare for a given tax rate. Golden section search finds the tax rate that maximises utilitarian welfare up to a tolerance of \crittau. The method is reliable in finding the maximum and does not require any derivatives. Finding the optimal tax rate takes around \mins{\tmaxtax} minutes. Together with solving the equilibrium along a tax grid, the whole tax analysis takes roughly \mins{\tanalysis} minutes.
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 \section{Results}

@@ -1,0 +1,10 @@
+Time to calibrate = 56.938991, Calibration results: d0 = 0.1467, ω = 4.538e-04
+Optimal tax: τ* = 0.548; Tax analysis in 577.6 s
+no dam., no sub.   r = 2.534%, K = 7.575, D = 0.1040, P = 24.426, Ω = 1.0000, outer it = 17
+dam., no sub.      r = 2.534%, K = 7.447, D = 0.1023, P = 24.014, Ω = 0.9892, outer it = 12
+no dam., sub.      r = 2.308%, K = 7.836, D = 0.2417, P = 56.737, Ω = 1.0000, outer it = 17
+dam., sub.         r = 2.297%, K = 7.545, D = 0.2376, P = 55.790, Ω = 0.9750, outer it = 13
+τ*                 r = 2.358%, K = 7.513, D = 0.2071, P = 48.621, Ω = 0.9782, outer it = 12
+Decomposition (CEV %): tax, no rebate -9.92, + lump-sum rebate 0.11, + lower damages (total) 0.69
+Proportional rebate: τ*_P = 0.000
+finished in 1168.7 s, Julia 1.10.4
